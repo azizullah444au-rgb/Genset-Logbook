@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ur"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log-Book - Dashboard</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:12px;color:#111}
+h1{text-align:center;font-size:22px;margin:6px 0 2px} .sub{text-align:center;color:#555;font-size:13px;margin-bottom:12px}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.card h2{margin:0 0 10px;font-size:18px;border-bottom:2px solid #eee;padding-bottom:6px}
+label{display:block;font-size:13px;margin:8px 0 3px;font-weight:bold} input{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:16px}
+button{width:100%;padding:12px;border:0;border-radius:10px;font-size:16px;font-weight:bold;cursor:pointer;margin-top:10px}
+.btn-blue{background:#2563eb;color:#fff}.btn-red{background:#dc2626;color:#fff}.btn-gray{background:#64748b;color:#fff}
+.result{background:#ecfdf5;border:1px solid #bbf7d0;padding:10px;border-radius:10px;margin-top:10px;font-size:15px;line-height:1.8}
+.result2{background:#fef9c3;border:1px solid #fde68a;padding:10px;border-radius:10px;margin-top:10px;font-size:15px;line-height:1.8}
+.autosave{background:#dbeafe;color:#1e40af;text-align:center;padding:8px;border-radius:8px;font-size:13px;font-weight:bold;margin-top:8px}
+.dash{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dash .card{margin-bottom:0}
+table{width:100%;border-collapse:collapse;font-size:13px} th,td{border:1px solid #ddd;padding:7px;text-align:center} th{background:#0f172a;color:#fff}
+.small{font-size:12px;color:#666;text-align:center}
+@media(max-width:600px){ .dash{grid-template-columns:1fr} }
+</style></head><body>
+<h1>Generator • WAPDA • LPG</h1><div class="sub">Dashboard - Kal + Aaj + Monthly • Auto Save</div>
+
+<div class="dash">
+<div class="card"><h2>📅 Aaj Ki Report</h2><div class="result" id="todayBox">Abhi aaj ki entry nahi hai</div></div>
+<div class="card"><h2>🕒 Kal Ki Report</h2><div class="result2" id="yesterdayBox">Kal ki report nahi mili</div></div>
+</div>
+<br>
+
+<div class="card"><h2>✍️ Aaj Ki Entry - Sirf Present Dalo</h2>
+<label>Date</label><input type="date" id="date" onchange="onChange()">
+<label>Generator Present Hours</label><input type="number" id="genPresent" placeholder="e.g. 1250.5" step="0.01" oninput="onChange()">
+<label>WAPDA Present Units</label><input type="number" id="wapPresent" placeholder="e.g. 5400" step="0.01" oninput="onChange()">
+<label>LPG - Aaj Kitne Cylinder Khatam Huwe? (45 KG Wala)</label><input type="number" id="lpgCyl" placeholder="e.g. 0, 1, 2" step="1" min="0" oninput="onChange()">
+<div class="autosave" id="saveStatus">🟢 Auto Save ON - Likhte hi Save ho jayega</div>
+<button class="btn-gray" onclick="clearToday()">Clear Aaj Ki Entry</button>
+</div>
+
+<div class="card"><h2>📊 Monthly Total</h2>
+<div class="result" id="monthlyBox"></div>
+<button class="btn-blue" onclick="sendWhatsApp()">📲 Monthly Report WhatsApp Par Bhejo</button>
+<button class="btn-red" onclick="clearAll()">🗑️ Sara Data Delete Karo</button>
+</div>
+
+<div class="card"><h2>📋 Sari Saved Reports</h2><div id="history"></div></div>
+<div class="small">Generator ka Previous alag nahi dikhega. Sab ek hi Dashboard me hai.</div>
+
+<input type="hidden" id="genPrev"><input type="hidden" id="wapPrev">
+
+<script>
+function getData(){ try{return JSON.parse(localStorage.getItem('logbook_v2')||'[]')}catch(e){return []} }
+function setData(d){ localStorage.setItem('logbook_v2', JSON.stringify(d)); }
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function loadPrev(){
+  const data=getData();
+  if(data.length){
+    const last=data[data.length-1];
+    document.getElementById('genPrev').value=last.genPresent;
+    document.getElementById('wapPrev').value=last.wapPresent;
+  }
+}
+function calc(){
+  const gp=parseFloat(document.getElementById('genPresent').value)||0;
+  const gprev=parseFloat(document.getElementById('genPrev').value)||0;
+  const wp=parseFloat(document.getElementById('wapPresent').value)||0;
+  const wprev=parseFloat(document.getElementById('wapPrev').value)||0;
+  const cyl=parseFloat(document.getElementById('lpgCyl').value)||0;
+  const genToday = gp>=gprev ? (gp-gprev) : 0;
+  const wapToday = wp>=wprev ? (wp-wprev) : 0;
+  return {genToday,wapToday,cyl,lpgKg:cyl*45};
+}
+function onChange(){
+  const c=calc();
+  const date=document.getElementById('date').value || todayStr();
+  const gp=parseFloat(document.getElementById('genPresent').value);
+  const wp=parseFloat(document.getElementById('wapPresent').value);
+  if(isNaN(gp) && isNaN(wp)) return;
+  const cyl=parseFloat(document.getElementById('lpgCyl').value)||0;
+  const gprev=parseFloat(document.getElementById('genPrev').value)||0;
+  const wprev=parseFloat(document.getElementById('wapPrev').value)||0;
+  let data=getData();
+  const idx=data.findIndex(x=>x.date===date);
+  const entry={date,genPresent:isNaN(gp)?0:gp,genPrev:gprev,genToday:c.genToday,wapPresent:isNaN(wp)?0:wp,wapPrev:wprev,wapToday:c.wapToday,cyl,lpgKg:c.lpgKg};
+  if(idx>=0) data[idx]=entry; else data.push(entry);
+  data.sort((a,b)=>a.date.localeCompare(b.date));
+  setData(data);
+  document.getElementById('saveStatus').innerHTML='✅ Auto Saved - '+date+' - '+new Date().toLocaleTimeString();
+  render();
+}
+function clearToday(){ document.getElementById('genPresent').value=''; document.getElementById('wapPresent').value=''; document.getElementById('lpgCyl').value=''; render(); }
+function clearAll(){ if(confirm('Sara data delete kar dun?')){ localStorage.removeItem('logbook_v2'); document.getElementById('genPrev').value=''; document.getElementById('wapPrev').value=''; render(); } }
+function fmt(x){ return '<b>Date:</b> '+x.date+'<br><b>Generator:</b> '+x.genToday.toFixed(2)+' Hours<br><b>WAPDA:</b> '+x.wapToday.toFixed(2)+' Units<br><b>LPG:</b> '+x.cyl+' Cylinder = '+x.lpgKg+' KG'; }
+function render(){
+  const data=getData();
+  let tGen=0,tWap=0,tCyl=0,tKg=0;
+  data.forEach(x=>{ tGen+=x.genToday; tWap+=x.wapToday; tCyl+=x.cyl; tKg+=x.lpgKg; });
+  document.getElementById('monthlyBox').innerHTML='<b>Total Din:</b> '+data.length+'<br><b>Generator Total:</b> '+tGen.toFixed(2)+' Hours<br><b>WAPDA Total:</b> '+tWap.toFixed(2)+' Units<br><b>LPG Total:</b> '+tCyl+' Cylinder = '+tKg+' KG (45 KG Wala)';
+  const today=todayStr();
+  const todayEntry=data.find(x=>x.date===today);
+  if(todayEntry) document.getElementById('todayBox').innerHTML=fmt(todayEntry);
+  else document.getElementById('todayBox').innerHTML='Abhi aaj ki entry nahi hai<br>Neeche Present dalo, yahan khud aa jayegi';
+  let yest=null;
+  if(todayEntry){ const idx=data.findIndex(x=>x.date===today); if(idx>0) yest=data[idx-1]; }
+  else if(data.length) yest=data[data.length-1];
+  if(yest) document.getElementById('yesterdayBox').innerHTML=fmt(yest);
+  else document.getElementById('yesterdayBox').innerHTML='Kal ki report nahi mili';
+  let h='<table><tr><th>Date</th><th>Gen. Aaj</th><th>WAPDA Aaj</th><th>LPG Cyl.</th><th>LPG KG</th></tr>';
+  if(!data.length) h+='<tr><td colspan="5">Abhi koi report save nahi hai</td></tr>';
+  data.slice().reverse().forEach(x=>{ h+='<tr><td>'+x.date+'</td><td>'+x.genToday.toFixed(2)+'</td><td>'+x.wapToday.toFixed(2)+'</td><td>'+x.cyl+'</td><td>'+x.lpgKg+'</td></tr>'; });
+  h+='</table>'; document.getElementById('history').innerHTML=h;
+}
+function sendWhatsApp(){
+  const data=getData();
+  let tGen=0,tWap=0,tCyl=0,tKg=0; data.forEach(x=>{ tGen+=x.genToday; tWap+=x.wapToday; tCyl+=x.cyl; tKg+=x.lpgKg; });
+  let msg='LOG-BOOK MONTHLY REPORT%0A%0A';
+  data.forEach(x=>{ msg+=''+x.date+' - Gen: '+x.genToday.toFixed(2)+' Hrs | WAPDA: '+x.wapToday.toFixed(2)+' Units | LPG: '+x.cyl+' Cyl ('+x.lpgKg+' KG)%0A'; });
+  msg+='%0A*TOTAL:*%0A Generator: '+tGen.toFixed(2)+' Hours%0A WAPDA: '+tWap.toFixed(2)+' Units%0A LPG: '+tCyl+' Cylinder = '+tKg+' KG (45 KG)';
+  window.open('https://wa.me/?text='+msg,'_blank');
+}
+document.getElementById('date').value=todayStr();
+loadPrev(); render();
+</script></body></html>
